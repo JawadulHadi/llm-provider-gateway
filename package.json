@@ -2,21 +2,46 @@
   "name": "llm-provider-gateway",
   "version": "0.1.0",
   "description": "Provider-agnostic LLM layer: adapters, retries with jitter, timeouts, fallback chain, circuit breaker, cost tracking, validated JSON output.",
+  "keywords": [
+    "llm",
+    "gateway",
+    "fallback",
+    "circuit-breaker",
+    "retry",
+    "openai",
+    "anthropic",
+    "ollama",
+    "zod",
+    "structured-output"
+  ],
+  "author": "Jawad Ul Hadi (https://github.com/JawadulHadi)",
+  "homepage": "https://github.com/JawadulHadi/llm-provider-gateway#readme",
+  "bugs": {
+    "url": "https://github.com/JawadulHadi/llm-provider-gateway/issues"
+  },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "prepare": "npm run build"
   },
-  "dependencies": {
-    "zod": "^4.6.5"
+  "peerDependencies": {
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.4",
     "typescript": "~5.6",
-    "vitest": "^5.0.3"
+    "vitest": "^5.0.3",
+    "zod": "^4.6.5"
   },
   "license": "MIT",
   "repository": {
@@ -25,6 +50,7 @@
   },
   "files": [
     "dist",
+    "!dist/demo.*",
     "README.md",
     "LICENSE"
   ],

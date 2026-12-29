@@ -54,11 +54,21 @@ behind `chat(request)`, so changing or adding a provider is a config change.
 | Adapters | `src/providers/` | OpenAI-compatible (one adapter, many services), Ollama, Anthropic, Mock |
 | Normalised errors | `types.ts` | Every failure becomes a `ProviderError` with a `kind` and `retryable` flag |
 | Retries | `gateway.ts` | Only rate limits, 5xx, network and timeouts. Equal-jitter exponential backoff |
+| Cancellation | `gateway.ts` | Aborting `request.signal` stops at once: no retry, no fallback, no mark against the provider |
 | Timeouts | `gateway.ts` | Enforced with `Promise.race` and an `AbortSignal`, even if a provider ignores the signal |
 | Fallback chain | `gateway.ts` | Auth failures and exhausted retries move to the next provider. Bad requests fail fast |
-| Circuit breaker | `gateway.ts` | After N consecutive failures a provider is skipped for a cooldown, then gets one trial |
+| Circuit breaker | `gateway.ts` | After N consecutive failures a provider is skipped for a cooldown, then gets one trial. Bad requests do not count |
 | Cost and usage | `gateway.ts` | Per-call `costUsd` from your price table, per-provider totals in `report()` |
 | Validated JSON | `structured.ts` | `chatJson` checks output with zod and gives the model one repair attempt |
+
+## Install
+
+```bash
+npm install llm-provider-gateway zod
+```
+
+Needs Node 20 or later. `zod` 4 is a peer dependency. The package is CommonJS and can also be
+imported from ES modules.
 
 ## Use
 
@@ -86,7 +96,7 @@ const { data } = await chatJson(gateway, { messages: [{ role: 'user', content: '
 
 ```bash
 npm ci
-npm run typecheck && npm test      # 30 tests, no network, no API keys
+npm run typecheck && npm test      # 33 tests, no network, no API keys
 ```
 
 ## Live demo
@@ -109,17 +119,6 @@ JSON. The raw result is at `/api/demo`. Files: `public/index.html`, `api/demo.ts
   Unknown models report `costUsd: null` instead of a wrong number.
 - **Breaker state is per process** and in memory. Share it through Redis if you run many instances.
 
-## Install (free, no registry)
-
-This is a library, so there is nothing to host. Install it straight from GitHub; the `prepare`
-script builds `dist/` on install:
-
-```bash
-npm install github:JawadulHadi/llm-provider-gateway
-```
-
-Publishing to npm later is free for public packages (`npm publish`); `files` already limits the tarball to `dist/`.
-
 ## Known limits
 
 - No streaming yet, no tool-calling passthrough, no request cache.
@@ -136,5 +135,8 @@ changelog (label it `skip-changelog` for changes that truly need none). Before o
 ```bash
 npm run typecheck && npm test && npm run build
 ```
+
+To release, bump the version in `package.json`, date the changelog entry and push a matching
+`v*` tag. The publish workflow uses npm trusted publishing.
 
 See `NOTES.md` for mistakes made and fixed.

@@ -6,3 +6,8 @@ export { OpenAICompatibleProvider } from './providers/openaiCompatible';
 export { OllamaProvider } from './providers/ollama';
 export { AnthropicProvider } from './providers/anthropic';
 export { MockProvider } from './providers/mock';
+export type { MockStep } from './providers/mock';
+export type { FetchLike } from './providers/http';
+export type { OpenAICompatibleConfig } from './providers/openaiCompatible';
+export type { OllamaConfig } from './providers/ollama';
+export type { AnthropicConfig } from './providers/anthropic';

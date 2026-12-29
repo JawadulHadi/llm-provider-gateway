@@ -8,7 +8,23 @@ Every change adds an entry under **Unreleased** in the same pull request. CI che
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-30
+
+First release on npm.
+
+### Fixed
+- Aborting `ChatRequest.signal` was ignored. It now cancels the call and the backoff wait, without
+  retrying, falling back or counting a failure against the provider.
+- A `bad_request` no longer counts toward the circuit breaker, so one caller's bad input cannot
+  take a healthy provider out of rotation.
+
+### Changed
+- `zod` is now a peer dependency (`^4.0.0`).
+- The package declares `exports`, and the demo code is no longer included in it.
+
 ### Added
+- Exported types: `FetchLike`, `MockStep` and the provider config types.
+- A publish workflow that uses npm trusted publishing on version tags.
 - Hosted demo on Vercel: `public/index.html` plus the `api/demo.ts` function, which runs
   `src/demo.ts` against mock providers (no model, no API key). It shows retries with backoff,
   fallback, the circuit breaker opening, cost tracking and a `chatJson` repair. `vercel.json`
