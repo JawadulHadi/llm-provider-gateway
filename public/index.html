@@ -3,27 +3,74 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>llm-provider-gateway demo</title>
+<title>llm-provider-gateway: failure playground</title>
+<meta name="description" content="Break LLM providers and watch retries, fallback and circuit breaking react. Built in TypeScript by Jawad Ul Hadi.">
 <style>
-  body { font: 15px/1.5 system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 16px; }
-  pre { background: #f4f4f4; padding: 12px; overflow-x: auto; white-space: pre-wrap; }
-  @media (prefers-color-scheme: dark) { body { background: #111; color: #eee; } pre { background: #222; } a { color: #8ab4ff; } }
+  :root { color-scheme: light dark; --bg: #f7f8fa; --card: #fff; --line: #dde1e7; --text: #16181d; --muted: #5d6573; --accent: #2f5bd0; --ok: #137a3d; --fail: #b3261e; --wait: #8a5a00; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0f1115; --card: #171a21; --line: #2a2f3a; --text: #e8eaee; --muted: #9aa3b2; --accent: #7ea2ff; --ok: #52c47d; --fail: #ff8a80; --wait: #e0ad4f; } }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.5 system-ui, sans-serif; background: var(--bg); color: var(--text); max-width: 960px; margin: 0 auto; padding: 24px 16px; }
+  h1 { margin: 0; font-size: 1.6rem; }
+  h2 { font-size: 1rem; margin: 24px 0 8px; }
+  h3 { font-size: .95rem; margin: 0 0 8px; display: flex; justify-content: space-between; text-transform: capitalize; }
+  p { margin: 6px 0; }
+  a { color: var(--accent); }
+  .muted, .stats { color: var(--muted); font-size: .85rem; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+  article, .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  button, select, input { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+  button { cursor: pointer; }
+  button:hover:not(:disabled), button:focus-visible { border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  #send { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+  select { width: 100%; }
+  input[type=number] { width: 86px; }
+  .badge { font-size: .75rem; padding: 0 8px; border: 1px solid currentColor; border-radius: 99px; text-transform: none; }
+  .closed { color: var(--ok); } .open { color: var(--fail); } .half_open { color: var(--wait); }
+  #log { list-style: none; margin: 0; padding: 12px; height: 260px; overflow-y: auto; font: 13px/1.7 ui-monospace, monospace; }
+  #log time { color: var(--muted); display: inline-block; width: 56px; }
+  #log .ok { color: var(--ok); } #log .fail { color: var(--fail); } #log .wait { color: var(--wait); } #log .skip { color: var(--muted); }
+  #result { white-space: pre-wrap; font: 13px/1.6 ui-monospace, monospace; margin: 8px 0 0; }
 </style>
 </head>
 <body>
-<h1>llm-provider-gateway</h1>
-<p>A provider-agnostic LLM layer in TypeScript: retries with jitter, timeouts, a fallback chain,
-a circuit breaker, cost tracking and zod-validated JSON output.
-Source: <a href="https://github.com/JawadulHadi/llm-provider-gateway">GitHub</a>.</p>
-<p>The run below uses <strong>mock providers</strong>, so no model is called. The primary
-rate-limits on every try, the gateway backs off, falls back and opens the primary's circuit, the fallback answers in prose,
-and <code>chatJson</code> asks once for a repair and validates the result.
-Raw JSON: <a href="/api/demo">/api/demo</a>.</p>
-<pre id="out">Running…</pre>
-<script>
-  fetch('/api/demo').then(r => r.json())
-    .then(d => { document.getElementById('out').textContent = JSON.stringify(d, null, 2); })
-    .catch(e => { document.getElementById('out').textContent = 'Demo failed: ' + e; });
-</script>
+<header>
+  <h1>LLM provider gateway: failure playground</h1>
+  <p>Break the providers and watch the gateway keep your app answering: retries with backoff, timeouts,
+    fallback, a circuit breaker, cost tracking and validated JSON.</p>
+  <p class="muted">The real TypeScript library runs in your browser. The providers and prices are simulated, so there are no API keys and no model calls.
+    <a href="https://github.com/JawadulHadi/llm-provider-gateway">Source on GitHub</a> · built by <a href="https://github.com/JawadulHadi">Jawad Ul Hadi</a></p>
+</header>
+
+<h2>Try a scenario</h2>
+<div id="scenarios" class="row"></div>
+
+<h2>Providers, in fallback order</h2>
+<div id="providers" class="grid"></div>
+
+<h2>Settings</h2>
+<div class="row panel">
+  <label>Retries <input id="retries" type="number" min="0" max="3" value="2"></label>
+  <label>Timeout ms <input id="timeout" type="number" min="500" max="10000" step="500" value="1500"></label>
+  <label>Failures to open <input id="threshold" type="number" min="1" max="10" value="3"></label>
+  <label>Cooldown s <input id="cooldown" type="number" min="1" max="60" value="10"></label>
+  <label><input id="json" type="checkbox"> Require valid JSON</label>
+</div>
+
+<h2>Request</h2>
+<div class="row">
+  <button id="send" type="button">Send request</button>
+  <button id="cancel" type="button" disabled>Cancel</button>
+  <button id="reset" type="button">Reset circuits and stats</button>
+</div>
+
+<h2>What the gateway did</h2>
+<div class="panel">
+  <ol id="log" aria-live="polite"></ol>
+</div>
+<p id="result" class="panel" role="status"></p>
+
+<script src="app.js"></script>
 </body>
 </html>

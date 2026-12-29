@@ -8,3 +8,6 @@ coverage/
 .env
 .env.*
 !.env.example
+
+# Built playground bundle
+public/app.js
