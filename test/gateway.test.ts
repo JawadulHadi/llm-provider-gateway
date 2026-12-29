@@ -115,6 +115,33 @@ describe('Gateway', () => {
     expect(e.attempts.map((x: any) => x.provider)).toEqual(['a', 'b']);
   });
 
+  it('stops when the caller aborts, without retrying, falling back or blaming the provider', async () => {
+    const caller = new AbortController();
+    let providerSignal: AbortSignal | undefined;
+    const a = new MockProvider('a', [async (r) => { providerSignal = r.signal; caller.abort(); return new Promise<string>(() => {}); }]);
+    const b = new MockProvider('b', ['ok']);
+    const { gw, sleeps } = make([a, b], { timeoutMs: 1000, breaker: { failureThreshold: 1, cooldownMs: 1000 } });
+    await expect(gw.chat({ ...req, signal: caller.signal })).rejects.toMatchObject({ name: 'AbortError' });
+    expect(providerSignal?.aborted).toBe(true);
+    expect(b.calls).toHaveLength(0);
+    expect(sleeps).toHaveLength(0);
+    expect(gw.report().a?.failures ?? 0).toBe(0);
+  });
+
+  it('does not call any provider when the signal is already aborted', async () => {
+    const a = new MockProvider('a', ['ok']);
+    const { gw } = make([a]);
+    await expect(gw.chat({ ...req, signal: AbortSignal.abort() })).rejects.toMatchObject({ name: 'AbortError' });
+    expect(a.calls).toHaveLength(0);
+  });
+
+  it('does not open the circuit for requests the caller got wrong', async () => {
+    const a = new MockProvider('a', [err('a', 'bad_request'), 'still healthy']);
+    const { gw } = make([a], { breaker: { failureThreshold: 1, cooldownMs: 1000 } });
+    await expect(gw.chat(req)).rejects.toBeInstanceOf(AllProvidersFailedError);
+    expect((await gw.chat(req)).response.text).toBe('still healthy');
+  });
+
   it('requires at least one provider', () => {
     expect(() => new Gateway([])).toThrow();
   });

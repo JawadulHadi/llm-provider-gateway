@@ -45,6 +45,17 @@ interface Health {
   openUntil: number;
 }
 
+/** Settles with `work`, or rejects with the caller's reason as soon as they abort. */
+function untilAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return work;
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+    if (signal.aborted) onAbort();
+  });
+}
+
 export interface ProviderStats {
   calls: number;
   failures: number;
@@ -80,10 +91,10 @@ export class Gateway {
     return !!h && h.openUntil > this.o.now();
   }
 
-  private recordFailure(name: string) {
+  private recordFailure(name: string, countsTowardBreaker: boolean) {
     this.stats(name).failures++;
     const br = this.o.breaker;
-    if (!br) return;
+    if (!br || !countsTowardBreaker) return;
     const h = this.health.get(name) ?? { failures: 0, openUntil: 0 };
     h.failures++;
     if (h.failures >= br.failureThreshold) h.openUntil = this.o.now() + br.cooldownMs; // after cooldown one trial is allowed
@@ -99,10 +110,13 @@ export class Gateway {
         reject(new ProviderError(`${p.name} timed out after ${this.o.timeoutMs}ms`, 'timeout', p.name));
       }, this.o.timeoutMs);
     });
+    const forwardAbort = () => ctrl.abort(req.signal?.reason);
+    req.signal?.addEventListener('abort', forwardAbort, { once: true });
     try {
-      return await Promise.race([p.chat({ ...req, signal: ctrl.signal }), timeout]);
+      return await untilAborted(Promise.race([p.chat({ ...req, signal: ctrl.signal }), timeout]), req.signal);
     } finally {
       clearTimeout(timer);
+      req.signal?.removeEventListener('abort', forwardAbort);
     }
   }
 
@@ -120,6 +134,7 @@ export class Gateway {
         continue;
       }
       for (let n = 1; n <= this.o.maxRetries + 1; n++) {
+        req.signal?.throwIfAborted();
         const started = this.o.now();
         try {
           const response = await this.callWithTimeout(p, req);
@@ -134,13 +149,14 @@ export class Gateway {
           attempts.push({ provider: p.name, ok: true, latencyMs: this.o.now() - started });
           return { response, attempts, costUsd };
         } catch (err) {
+          req.signal?.throwIfAborted(); // the caller cancelled: not the provider's fault
           const e = err instanceof ProviderError ? err : new ProviderError(String((err as Error).message), 'network', p.name);
-          this.recordFailure(p.name);
+          this.recordFailure(p.name, e.kind !== 'bad_request');
           attempts.push({ provider: p.name, ok: false, error: e.message, kind: e.kind, latencyMs: this.o.now() - started });
           // The caller's request is wrong: another provider will reject it too.
           if (e.kind === 'bad_request') throw new AllProvidersFailedError(attempts);
           if (!e.retryable || n > this.o.maxRetries) break; // move on to the next provider
-          await this.o.sleep(backoffMs(n, this.o.baseDelayMs, this.o.maxDelayMs, this.o.random));
+          await untilAborted(this.o.sleep(backoffMs(n, this.o.baseDelayMs, this.o.maxDelayMs, this.o.random)), req.signal);
         }
       }
     }
