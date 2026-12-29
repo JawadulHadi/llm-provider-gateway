@@ -96,15 +96,19 @@ const { data } = await chatJson(gateway, { messages: [{ role: 'user', content: '
 
 ```bash
 npm ci
-npm run typecheck && npm test      # 33 tests, no network, no API keys
+npm run typecheck && npm test      # 36 tests, no network, no API keys
 ```
 
 ## Live demo
 
-<https://llm-provider-gateway.vercel.app> runs `src/demo.ts` on Vercel with mock providers, so no
-model is called and no key is stored. The primary provider rate-limits until its retries run out
-and its circuit opens, the fallback answers in prose, and `chatJson` repairs it into validated
-JSON. The raw result is at `/api/demo`. Files: `public/index.html`, `api/demo.ts`, `vercel.json`.
+<https://llm-provider-gateway.vercel.app> is a failure playground: choose how each provider behaves
+(rate limited, hanging, bad key and so on), send a request and watch what the gateway does. The
+library itself runs in the browser against simulated providers, so no model is called and no key is
+stored. Source: `web/`. A scripted run of the same ideas is at `/api/demo`.
+
+```bash
+npm run build:web   # bundles web/ into public/app.js
+```
 
 ## Design decisions
 

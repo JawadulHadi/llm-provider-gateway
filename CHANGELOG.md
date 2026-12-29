@@ -8,6 +8,16 @@ Every change adds an entry under **Unreleased** in the same pull request. CI che
 
 ## [Unreleased]
 
+### Added
+- Failure playground on the hosted demo: pick how each provider behaves and watch retries,
+  fallback, the circuit breaker, cost and JSON repair. The library runs in the browser.
+- `Gateway.circuit(name)` and the `onAttempt` option, for health checks and live logging.
+
+### Fixed
+- The gateway kept retrying a provider after its circuit had opened, including on the single trial
+  call after a cooldown.
+- A timeout was reported as `network` for a custom provider that rejected the moment it was aborted.
+
 ## [0.1.0] - 2026-12-30
 
 First release on npm.

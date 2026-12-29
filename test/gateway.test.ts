@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AllProvidersFailedError, Gateway, MockProvider, ProviderError, backoffMs } from '../src';
+import { AllProvidersFailedError, Gateway, LLMProvider, MockProvider, ProviderError, backoffMs } from '../src';
 
 const req = { messages: [{ role: 'user' as const, content: 'hi' }] };
 const err = (name: string, kind: ConstructorParameters<typeof ProviderError>[1]) => new ProviderError(`${name} ${kind}`, kind, name);
@@ -140,6 +140,44 @@ describe('Gateway', () => {
     const { gw } = make([a], { breaker: { failureThreshold: 1, cooldownMs: 1000 } });
     await expect(gw.chat(req)).rejects.toBeInstanceOf(AllProvidersFailedError);
     expect((await gw.chat(req)).response.text).toBe('still healthy');
+  });
+
+  it('stops retrying a provider as soon as its circuit opens, including on the trial call', async () => {
+    let t = 0;
+    const a = new MockProvider('a', [err('a', 'server')], true);
+    const b = new MockProvider('b', ['b'], true);
+    const { gw } = make([a, b], { now: () => t, breaker: { failureThreshold: 2, cooldownMs: 1000 } });
+    await gw.chat(req);
+    expect(a.calls).toHaveLength(2); // not 3: the circuit opened on the second failure
+    expect(gw.circuit('a')).toEqual({ state: 'open', failures: 2, retryInMs: 1000 });
+    t = 1001;
+    expect(gw.circuit('a').state).toBe('half_open');
+    await gw.chat(req);
+    expect(a.calls).toHaveLength(3); // one trial only
+    expect(gw.circuit('a').state).toBe('open');
+    expect(gw.circuit('b')).toEqual({ state: 'closed', failures: 0, retryInMs: 0 });
+  });
+
+  it('reports a timeout as a timeout when the provider rejects the moment it is aborted', async () => {
+    const hanging: LLMProvider = {
+      name: 'a',
+      chat: (r) => new Promise((_, reject) => r.signal!.addEventListener('abort', () => reject(err('a', 'network')))),
+    };
+    const gw = new Gateway([hanging, new MockProvider('b', ['b'])], { maxRetries: 0, timeoutMs: 10 });
+    expect((await gw.chat(req)).attempts[0]).toMatchObject({ provider: 'a', kind: 'timeout' });
+  });
+
+  it('reports each attempt as it happens, skips included', async () => {
+    const seen: string[] = [];
+    const a = new MockProvider('a', [err('a', 'server')], true);
+    const b = new MockProvider('b', ['b'], true);
+    const { gw } = make([a, b], {
+      maxRetries: 0, breaker: { failureThreshold: 1, cooldownMs: 1000 },
+      onAttempt: (x) => seen.push(`${x.provider}:${x.skipped ?? x.kind ?? 'ok'}`),
+    });
+    await gw.chat(req);
+    await gw.chat(req);
+    expect(seen).toEqual(['a:server', 'b:ok', 'a:circuit_open', 'b:ok']);
   });
 
   it('requires at least one provider', () => {

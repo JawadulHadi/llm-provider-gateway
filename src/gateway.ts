@@ -13,6 +13,7 @@ export interface GatewayOptions {
   timeoutMs?: number;
   breaker?: { failureThreshold: number; cooldownMs: number };
   prices?: Record<string, Price>; // key: `${provider}:${model}`
+  onAttempt?: (attempt: Attempt) => void; // called as each attempt ends, for logs and metrics
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   random?: () => number;
@@ -65,16 +66,22 @@ export interface ProviderStats {
   totalLatencyMs: number;
 }
 
+export interface CircuitState {
+  state: 'closed' | 'open' | 'half_open';
+  failures: number; // consecutive failures counted so far
+  retryInMs: number; // time left before an open circuit allows a trial
+}
+
 export class Gateway {
   private health = new Map<string, Health>();
   private ledger = new Map<string, ProviderStats>();
-  private o: Required<Omit<GatewayOptions, 'breaker' | 'prices'>> & Pick<GatewayOptions, 'breaker' | 'prices'>;
+  private o: Required<Omit<GatewayOptions, 'breaker' | 'prices' | 'onAttempt'>> & Pick<GatewayOptions, 'breaker' | 'prices' | 'onAttempt'>;
 
   constructor(private providers: LLMProvider[], opts: GatewayOptions = {}) {
     if (providers.length === 0) throw new Error('at least one provider is required');
     this.o = {
       maxRetries: opts.maxRetries ?? 2, baseDelayMs: opts.baseDelayMs ?? 500, maxDelayMs: opts.maxDelayMs ?? 8000,
-      timeoutMs: opts.timeoutMs ?? 30000, breaker: opts.breaker, prices: opts.prices,
+      timeoutMs: opts.timeoutMs ?? 30000, breaker: opts.breaker, prices: opts.prices, onAttempt: opts.onAttempt,
       now: opts.now ?? Date.now, sleep: opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
       random: opts.random ?? Math.random,
     };
@@ -89,6 +96,15 @@ export class Gateway {
   private isOpen(name: string): boolean {
     const h = this.health.get(name);
     return !!h && h.openUntil > this.o.now();
+  }
+
+  /** Read-only view of a provider's circuit breaker, for health checks and dashboards. */
+  circuit(name: string): CircuitState {
+    const failures = this.health.get(name)?.failures ?? 0;
+    const br = this.o.breaker;
+    if (!br || failures < br.failureThreshold) return { state: 'closed', failures, retryInMs: 0 };
+    const retryInMs = Math.max(0, this.health.get(name)!.openUntil - this.o.now());
+    return { state: retryInMs ? 'open' : 'half_open', failures, retryInMs };
   }
 
   private recordFailure(name: string, countsTowardBreaker: boolean) {
@@ -106,8 +122,9 @@ export class Gateway {
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
-        ctrl.abort();
+        // Reject before aborting, or the provider's own abort error wins the race and hides the timeout.
         reject(new ProviderError(`${p.name} timed out after ${this.o.timeoutMs}ms`, 'timeout', p.name));
+        ctrl.abort();
       }, this.o.timeoutMs);
     });
     const forwardAbort = () => ctrl.abort(req.signal?.reason);
@@ -128,9 +145,13 @@ export class Gateway {
 
   async chat(req: ChatRequest): Promise<GatewayResult> {
     const attempts: Attempt[] = [];
+    const record = (a: Attempt) => {
+      attempts.push(a);
+      this.o.onAttempt?.(a);
+    };
     for (const p of this.providers) {
       if (this.isOpen(p.name)) {
-        attempts.push({ provider: p.name, ok: false, skipped: 'circuit_open', latencyMs: 0 });
+        record({ provider: p.name, ok: false, skipped: 'circuit_open', latencyMs: 0 });
         continue;
       }
       for (let n = 1; n <= this.o.maxRetries + 1; n++) {
@@ -146,16 +167,16 @@ export class Gateway {
           s.outputTokens += response.usage.outputTokens;
           s.costUsd += costUsd ?? 0;
           s.totalLatencyMs += response.latencyMs;
-          attempts.push({ provider: p.name, ok: true, latencyMs: this.o.now() - started });
+          record({ provider: p.name, ok: true, latencyMs: this.o.now() - started });
           return { response, attempts, costUsd };
         } catch (err) {
           req.signal?.throwIfAborted(); // the caller cancelled: not the provider's fault
           const e = err instanceof ProviderError ? err : new ProviderError(String((err as Error).message), 'network', p.name);
           this.recordFailure(p.name, e.kind !== 'bad_request');
-          attempts.push({ provider: p.name, ok: false, error: e.message, kind: e.kind, latencyMs: this.o.now() - started });
+          record({ provider: p.name, ok: false, error: e.message, kind: e.kind, latencyMs: this.o.now() - started });
           // The caller's request is wrong: another provider will reject it too.
           if (e.kind === 'bad_request') throw new AllProvidersFailedError(attempts);
-          if (!e.retryable || n > this.o.maxRetries) break; // move on to the next provider
+          if (!e.retryable || n > this.o.maxRetries || this.isOpen(p.name)) break; // move on to the next provider
           await untilAborted(this.o.sleep(backoffMs(n, this.o.baseDelayMs, this.o.maxDelayMs, this.o.random)), req.signal);
         }
       }
