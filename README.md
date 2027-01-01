@@ -1,4 +1,4 @@
-# modelbridge
+# ModelBridge
 
 One small TypeScript layer between your app and any LLM. Swap providers, survive outages, track
 cost, and get validated JSON. Zero runtime dependencies except `zod`.
@@ -64,7 +64,7 @@ behind `chat(request)`, so changing or adding a provider is a config change.
 ## Install
 
 ```bash
-npm install llm-provider-gateway zod
+npm install @jawadulhadi/modelbridge zod
 ```
 
 Needs Node 20 or later. `zod` 4 is a peer dependency. The package is CommonJS and can also be
@@ -73,7 +73,7 @@ imported from ES modules.
 ## Use
 
 ```ts
-import { Gateway, OllamaProvider, OpenAICompatibleProvider, chatJson } from 'llm-provider-gateway';
+import { Gateway, OllamaProvider, OpenAICompatibleProvider, chatJson } from '@jawadulhadi/modelbridge';
 import { z } from 'zod';
 
 const gateway = new Gateway(
@@ -101,7 +101,7 @@ npm run typecheck && npm test      # 36 tests, no network, no API keys
 
 ## Live demo
 
-<https://llm-provider-gateway.vercel.app> is a failure playground: choose how each provider behaves
+<https://modelbridge-juh.vercel.app> is a failure playground: choose how each provider behaves
 (rate limited, hanging, bad key and so on), send a request and watch what the gateway does. The
 library itself runs in the browser against simulated providers, so no model is called and no key is
 stored. Source: `web/`. A scripted run of the same ideas is at `/api/demo`.

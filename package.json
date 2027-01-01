@@ -1,6 +1,7 @@
 {
-  "name": "llm-provider-gateway",
+  "name": "@jawadulhadi/modelbridge",
   "version": "0.1.0",
+  "publishConfig": { "access": "public" },
   "description": "Provider-agnostic LLM layer: adapters, retries with jitter, timeouts, fallback chain, circuit breaker, cost tracking, validated JSON output.",
   "keywords": [
     "llm",
