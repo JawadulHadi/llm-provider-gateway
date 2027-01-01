@@ -1,4 +1,4 @@
-# llm-provider-gateway
+# modelbridge
 
 One small TypeScript layer between your app and any LLM. Swap providers, survive outages, track
 cost, and get validated JSON. Zero runtime dependencies except `zod`.

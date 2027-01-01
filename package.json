@@ -15,9 +15,9 @@
     "structured-output"
   ],
   "author": "Jawad Ul Hadi (https://github.com/JawadulHadi)",
-  "homepage": "https://github.com/JawadulHadi/llm-provider-gateway#readme",
+  "homepage": "https://github.com/JawadulHadi/modelbridge#readme",
   "bugs": {
-    "url": "https://github.com/JawadulHadi/llm-provider-gateway/issues"
+    "url": "https://github.com/JawadulHadi/modelbridge/issues"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -48,7 +48,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/JawadulHadi/llm-provider-gateway.git"
+    "url": "git+https://github.com/JawadulHadi/modelbridge.git"
   },
   "files": [
     "dist",

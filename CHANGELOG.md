@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to llm-provider-gateway. The format follows
+All notable changes to modelbridge. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project has no version tags yet, so
 past entries are grouped by merged pull request and date.
 
